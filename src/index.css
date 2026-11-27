@@ -1,0 +1,281 @@
+@import "tailwindcss";
+
+@theme {
+  --color-burgundy: #641E2C;
+  --color-burgundy-deep: #3D1019;
+  --color-burgundy-light: #8A2C3E;
+  --color-champagne: #D4AF87;
+  --color-champagne-bright: #EBD2B4;
+  --color-ivory: #FFF4E6;
+  --color-dusty-rose: #E8B4B8;
+  --color-cinema-black: #181216;
+
+  --font-serif: "Cormorant Garamond", Georgia, serif;
+  --font-script: "Great Vibes", cursive;
+  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+}
+
+:root {
+  color-scheme: dark;
+  --burgundy: #641E2C;
+  --champagne: #D4AF87;
+  --ivory: #FFF4E6;
+  --dusty-rose: #E8B4B8;
+  --cinema-black: #181216;
+}
+
+html {
+  scroll-behavior: smooth;
+  background-color: #181216;
+  color: #FFF4E6;
+  font-family: var(--font-sans);
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background-color: #181216;
+  overflow-x: hidden;
+}
+
+/* Editorial typography utilities */
+.font-editorial {
+  font-family: "Cormorant Garamond", Georgia, serif;
+}
+
+.font-handwritten {
+  font-family: "Great Vibes", cursive;
+}
+
+.font-body {
+  font-family: "Inter", system-ui, -apple-system, sans-serif;
+}
+
+/* Luxury glassmorphism panel */
+.cinema-glass {
+  background: linear-gradient(
+    145deg,
+    rgba(42, 22, 29, 0.72) 0%,
+    rgba(24, 18, 22, 0.86) 100%
+  );
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border: 1px solid rgba(212, 175, 135, 0.24);
+  box-shadow:
+    0 30px 90px -20px rgba(0, 0, 0, 0.85),
+    inset 0 1px 0 rgba(255, 244, 230, 0.08);
+}
+
+/* Velvet curtain realistic pleated fabric texture */
+.velvet-curtain-left {
+  background-color: #4b1420;
+  background-image:
+    /* Fine velvet micro-sheen */
+    radial-gradient(ellipse at 70% 28%, rgba(212, 175, 135, 0.08) 0%, transparent 55%),
+    /* Vertical rich folds */
+    repeating-linear-gradient(
+      90deg,
+      rgba(26, 6, 11, 0.82) 0px,
+      rgba(100, 30, 44, 0.96) 24px,
+      rgba(146, 48, 67, 0.86) 44px,
+      rgba(100, 30, 44, 0.96) 66px,
+      rgba(22, 5, 10, 0.9) 92px,
+      rgba(86, 23, 36, 0.96) 118px,
+      rgba(130, 41, 59, 0.85) 142px,
+      rgba(24, 6, 11, 0.88) 172px
+    ),
+    /* Top and bottom stage lighting depth */
+    linear-gradient(
+      180deg,
+      rgba(12, 4, 7, 0.65) 0%,
+      rgba(100, 30, 44, 0.1) 24%,
+      rgba(24, 8, 12, 0.15) 68%,
+      rgba(10, 3, 6, 0.82) 100%
+    );
+  background-blend-mode: screen, normal, multiply;
+  box-shadow:
+    inset -28px 0 46px rgba(10, 3, 6, 0.72),
+    inset 18px 0 36px rgba(10, 3, 6, 0.55),
+    12px 0 45px rgba(0, 0, 0, 0.75);
+}
+
+.velvet-curtain-right {
+  background-color: #4b1420;
+  background-image:
+    radial-gradient(ellipse at 30% 28%, rgba(212, 175, 135, 0.08) 0%, transparent 55%),
+    repeating-linear-gradient(
+      90deg,
+      rgba(24, 6, 11, 0.88) 0px,
+      rgba(130, 41, 59, 0.85) 30px,
+      rgba(86, 23, 36, 0.96) 54px,
+      rgba(22, 5, 10, 0.9) 80px,
+      rgba(100, 30, 44, 0.96) 106px,
+      rgba(146, 48, 67, 0.86) 128px,
+      rgba(100, 30, 44, 0.96) 148px,
+      rgba(26, 6, 11, 0.82) 172px
+    ),
+    linear-gradient(
+      180deg,
+      rgba(12, 4, 7, 0.65) 0%,
+      rgba(100, 30, 44, 0.1) 24%,
+      rgba(24, 8, 12, 0.15) 68%,
+      rgba(10, 3, 6, 0.82) 100%
+    );
+  background-blend-mode: screen, normal, multiply;
+  box-shadow:
+    inset 28px 0 46px rgba(10, 3, 6, 0.72),
+    inset -18px 0 36px rgba(10, 3, 6, 0.55),
+    -12px 0 45px rgba(0, 0, 0, 0.75);
+}
+
+/* Velvet noise overlay for tactile fabric realism */
+.velvet-grain {
+  background-image: radial-gradient(rgba(255, 244, 230, 0.04) 1px, transparent 0);
+  background-size: 3px 3px;
+}
+
+/* Gold decorative embroidered curtain border */
+.gold-trim-vertical {
+  background: linear-gradient(
+    180deg,
+    #8f6b3e 0%,
+    #d4af87 18%,
+    #f2dec0 35%,
+    #b58c58 55%,
+    #e5c89e 78%,
+    #7f5e34 100%
+  );
+  box-shadow: 0 0 12px rgba(212, 175, 135, 0.35);
+}
+
+.gold-trim-horizontal {
+  background: linear-gradient(
+    90deg,
+    #7f5e34 0%,
+    #d4af87 22%,
+    #f5e4ca 50%,
+    #d4af87 78%,
+    #7f5e34 100%
+  );
+}
+
+/* Top theatre valance swag */
+.theatre-valance {
+  background: linear-gradient(180deg, #2b0a12 0%, #581826 55%, #3d101a 100%);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.75);
+}
+
+/* Animated golden halo ring around Saba's circular DP */
+@keyframes goldenSpin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes gentleFloat {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-7px);
+  }
+}
+
+@keyframes subtleSway {
+  0%, 100% {
+    transform: rotate(-1.4deg);
+  }
+  50% {
+    transform: rotate(1.4deg);
+  }
+}
+
+@keyframes spotlightBreath {
+  0%, 100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 0.78;
+  }
+}
+
+@keyframes shimmerSweep {
+  0% {
+    transform: translateX(-120%) skewX(-18deg);
+  }
+  100% {
+    transform: translateX(220%) skewX(-18deg);
+  }
+}
+
+.animate-golden-ring {
+  animation: goldenSpin 16s linear infinite;
+}
+
+.animate-gentle-float {
+  animation: gentleFloat 5.2s ease-in-out infinite;
+}
+
+.animate-rope-sway {
+  transform-origin: top center;
+  animation: subtleSway 4.8s ease-in-out infinite;
+}
+
+.animate-spotlight {
+  animation: spotlightBreath 6s ease-in-out infinite;
+}
+
+/* Ruled handwritten stationery lines for textarea */
+.stationery-lines {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0px,
+    transparent 31px,
+    rgba(212, 175, 135, 0.14) 31px,
+    rgba(212, 175, 135, 0.14) 32px
+  );
+  line-height: 32px;
+}
+
+/* Parchment letter surface */
+.letter-parchment {
+  background: linear-gradient(170deg, #fffaf2 0%, #f7ead8 52%, #f1dec6 100%);
+  color: #2b181d;
+  box-shadow:
+    0 24px 70px rgba(0, 0, 0, 0.65),
+    inset 0 0 40px rgba(176, 132, 86, 0.16);
+}
+
+/* Custom subtle scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: #181216;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(212, 175, 135, 0.28);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(212, 175, 135, 0.5);
+}
+
+/* Respect user reduced-motion preferences */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .animate-golden-ring,
+  .animate-gentle-float,
+  .animate-rope-sway,
+  .animate-spotlight {
+    animation: none !important;
+  }
+}

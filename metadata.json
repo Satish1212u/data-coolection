@@ -1,0 +1,6 @@
+{
+  "name": "For Saba — A Little Corner of the Internet",
+  "description": "A handcrafted cinematic friendship surprise dedicated to Saba, featuring an interactive velvet theatre curtain, photo album reveal, heartfelt letter, and personal memory note.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
