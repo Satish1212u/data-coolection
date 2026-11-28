@@ -6,7 +6,6 @@ import { soundEngine } from '../utils/soundEngine';
 
 interface FriendshipQuestionnaireProps {
   onSubmittedSuccess: () => void;
-  onSessionExpired?: () => void;
 }
 
 const FRIENDSHIP_OPTIONS = [
@@ -36,7 +35,6 @@ function getRatingFeedback(rating: number): string {
 
 export function FriendshipQuestionnaire({
   onSubmittedSuccess,
-  onSessionExpired,
 }: FriendshipQuestionnaireProps) {
   const [friendshipAnswer, setFriendshipAnswer] = useState<string>('');
   const [rating, setRating] = useState<number | null>(null);
@@ -98,38 +96,6 @@ export function FriendshipQuestionnaire({
     setIsSubmitting(true);
 
     try {
-      const authCheckResponse = await fetch('/api/private/feedback', {
-        method: 'POST',
-        credentials: 'include',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Requested-With': 'XMLHttpRequest',
-        },
-        body: JSON.stringify({
-          friendship_answer: selectedAnswer,
-          rating: selectedRating,
-          message: trimmedMessage,
-        }),
-      });
-
-      if (authCheckResponse.status === 401) {
-        setSubmissionError(
-          'Your private session has expired. Please unlock the entrance again to send your message.'
-        );
-        onSessionExpired?.();
-        return;
-      }
-
-      if (!authCheckResponse.ok) {
-        const authErr = (await authCheckResponse.json().catch(() => ({}))) as {
-          error?: string;
-        };
-        setSubmissionError(
-          authErr.error || 'Could not verify your session before sending. Please try again.'
-        );
-        return;
-      }
-
       const now = new Date();
       const formattedDateTime = new Intl.DateTimeFormat('en-IN', {
         dateStyle: 'full',

@@ -1,70 +1,60 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Eye, EyeOff, Loader2 } from 'lucide-react';
+import { Eye, EyeOff } from 'lucide-react';
 import { soundEngine } from '../utils/soundEngine';
 
 interface PasswordEntranceProps {
-  onUnlocked: () => Promise<void> | void;
+  onUnlocked: () => void;
+}
+
+function getExpectedPassword(): string {
+  const configured = import.meta.env.VITE_SITE_PASSWORD;
+  if (typeof configured === 'string') {
+    let cleaned = configured.trim();
+    if (
+      cleaned.length >= 2 &&
+      ((cleaned.startsWith('"') && cleaned.endsWith('"')) ||
+        (cleaned.startsWith("'") && cleaned.endsWith("'")))
+    ) {
+      cleaned = cleaned.slice(1, -1).trim();
+    }
+    if (cleaned.length > 0) {
+      return cleaned;
+    }
+  }
+  return 'Cutieee';
 }
 
 export function PasswordEntrance({ onUnlocked }: PasswordEntranceProps) {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [isVerifying, setIsVerifying] = useState(false);
   const [isUnlocked, setIsUnlocked] = useState(false);
   const [shakeTick, setShakeTick] = useState(0);
 
-  const handleUnlockSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+  const handleUnlockSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (isVerifying || isUnlocked) return;
+    if (isUnlocked) return;
 
     setErrorMessage(null);
 
-    if (!password) {
+    const entered = password.trim();
+    const expected = getExpectedPassword();
+
+    if (!entered || entered !== expected) {
       setErrorMessage("Oops! That's not the secret password. Try again. ♡");
       setShakeTick((n) => n + 1);
       return;
     }
 
-    setIsVerifying(true);
+    setIsUnlocked(true);
+    setPassword('');
+    soundEngine.playGentleChime([523.25, 659.25, 783.99]);
 
-    try {
-      const response = await fetch('/api/auth/unlock', {
-        method: 'POST',
-        credentials: 'include',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Requested-With': 'XMLHttpRequest',
-        },
-        body: JSON.stringify({ password }),
-      });
-
-      const data = (await response.json().catch(() => ({}))) as {
-        authenticated?: boolean;
-        error?: string;
-      };
-
-      if (response.ok && data.authenticated) {
-        setIsUnlocked(true);
-        setPassword('');
-        soundEngine.playGentleChime([523.25, 659.25, 783.99]);
-        // Allow the golden lock-opening animation to shine before smoothly transitioning
-        window.setTimeout(() => {
-          void onUnlocked();
-        }, 950);
-      } else {
-        setErrorMessage(
-          data.error || "Oops! That's not the secret password. Try again. ♡"
-        );
-        setShakeTick((n) => n + 1);
-      }
-    } catch {
-      setErrorMessage('Could not verify your password right now. Please try again. ♡');
-      setShakeTick((n) => n + 1);
-    } finally {
-      setIsVerifying(false);
-    }
+    // Allow the golden lock-opening animation to shine before smoothly transitioning
+    window.setTimeout(() => {
+      onUnlocked();
+    }, 950);
   };
 
   return (
@@ -238,7 +228,7 @@ export function PasswordEntrance({ onUnlocked }: PasswordEntranceProps) {
                 setPassword(e.target.value);
                 setErrorMessage(null);
               }}
-              disabled={isVerifying || isUnlocked}
+              disabled={isUnlocked}
               placeholder="Enter your secret password..."
               autoComplete="current-password"
               autoCapitalize="none"
@@ -301,7 +291,7 @@ export function PasswordEntrance({ onUnlocked }: PasswordEntranceProps) {
           <div className="pt-1">
             <motion.button
               type="submit"
-              disabled={isVerifying || isUnlocked}
+              disabled={isUnlocked}
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.98 }}
               className="group relative inline-flex w-full cursor-pointer items-center justify-center gap-2.5 overflow-hidden rounded-full border border-[#D4AF87]/75 bg-gradient-to-r from-[#641E2C] via-[#7A2536] to-[#641E2C] px-8 py-3.5 text-sm font-medium tracking-[0.04em] text-[#FFF4E6] shadow-[0_12px_36px_-8px_rgba(212,175,135,0.38)] transition-all duration-300 hover:border-[#EBD2B4] hover:shadow-[0_16px_42px_-6px_rgba(212,175,135,0.52)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#D4AF87] disabled:cursor-not-allowed disabled:opacity-80 whitespace-nowrap shrink-0 sm:py-4 sm:text-[15px]"
@@ -310,12 +300,7 @@ export function PasswordEntrance({ onUnlocked }: PasswordEntranceProps) {
                 aria-hidden="true"
                 className="pointer-events-none absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-[#FFF4E6]/18 to-transparent transition-transform duration-700 group-hover:translate-x-full"
               />
-              {isVerifying ? (
-                <>
-                  <Loader2 className="relative z-10 h-4 w-4 animate-spin text-[#D4AF87]" />
-                  <span className="relative z-10">Unlocking...</span>
-                </>
-              ) : isUnlocked ? (
+              {isUnlocked ? (
                 <span className="relative z-10">Unlocked ♡</span>
               ) : (
                 <span className="relative z-10">Unlock Your Surprise</span>

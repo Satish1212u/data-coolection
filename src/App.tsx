@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
 import { Volume2, VolumeX } from 'lucide-react';
 import { AmbientParticles, ParticleMode } from './components/AmbientParticles';
@@ -10,16 +10,39 @@ import { GrandRevealScene } from './components/GrandRevealScene';
 import { LetterModal } from './components/LetterModal';
 import { FriendshipQuestionnaire } from './components/FriendshipQuestionnaire';
 import { ThankYouCelebration } from './components/ThankYouCelebration';
+import { SABA_EXPERIENCE_CONTENT } from './data/sabaContent';
 import { soundEngine } from './utils/soundEngine';
-import type { PrivateExperienceContent } from './types/privateContent';
 
 type ExperienceStage = 'welcome' | 'curtain' | 'revealed' | 'thankyou';
 
-export default function App() {
-  const [isAuthChecking, setIsAuthChecking] = useState(true);
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [privateContent, setPrivateContent] = useState<PrivateExperienceContent | null>(null);
+const UNLOCK_STORAGE_KEY = 'saba_surprise_unlocked_v1';
 
+function readStoredUnlockState(): boolean {
+  try {
+    return (
+      window.localStorage.getItem(UNLOCK_STORAGE_KEY) === 'true' ||
+      window.sessionStorage.getItem(UNLOCK_STORAGE_KEY) === 'true'
+    );
+  } catch {
+    return false;
+  }
+}
+
+function persistUnlockState(): void {
+  try {
+    window.localStorage.setItem(UNLOCK_STORAGE_KEY, 'true');
+  } catch {
+    // Ignore storage quota / private mode restrictions
+  }
+  try {
+    window.sessionStorage.setItem(UNLOCK_STORAGE_KEY, 'true');
+  } catch {
+    // Ignore storage quota / private mode restrictions
+  }
+}
+
+export default function App() {
+  const [isUnlocked, setIsUnlocked] = useState<boolean>(() => readStoredUnlockState());
   const [stage, setStage] = useState<ExperienceStage>('welcome');
   const [isCurtainOpening, setIsCurtainOpening] = useState(false);
   const [isLetterOpen, setIsLetterOpen] = useState(false);
@@ -27,76 +50,23 @@ export default function App() {
   const [isMuted, setIsMuted] = useState(false);
   const [replayCount, setReplayCount] = useState(0);
 
-  const loadProtectedContent = useCallback(async (): Promise<boolean> => {
-    try {
-      const response = await fetch('/api/private/content', {
-        credentials: 'include',
-      });
-      if (!response.ok) {
-        setIsAuthenticated(false);
-        setPrivateContent(null);
-        return false;
-      }
-
-      const content = (await response.json()) as PrivateExperienceContent;
-      setPrivateContent(content);
-      setIsAuthenticated(true);
-
-      // Preload protected images only after valid authentication
-      const urls = [
-        content.portraitUrl,
-        content.backdropUrl,
-        ...content.albumFrames.map((f) => f.src),
-      ];
-      urls.forEach((src) => {
-        const img = new window.Image();
-        img.src = src;
-      });
-      return true;
-    } catch {
-      setIsAuthenticated(false);
-      setPrivateContent(null);
-      return false;
-    }
-  }, []);
-
-  // Verify existing HttpOnly server session on initial mount
+  // Preload Saba's high-resolution photos once unlocked for silky transitions
   useEffect(() => {
-    let active = true;
-
-    const checkSession = async () => {
-      try {
-        const response = await fetch('/api/auth/session', {
-          credentials: 'include',
-        });
-        const data = (await response.json().catch(() => ({}))) as {
-          authenticated?: boolean;
-        };
-
-        if (!active) return;
-
-        if (data.authenticated) {
-          await loadProtectedContent();
-        }
-      } catch {
-        if (!active) return;
-        setIsAuthenticated(false);
-      } finally {
-        if (active) {
-          setIsAuthChecking(false);
-        }
-      }
-    };
-
-    void checkSession();
-    return () => {
-      active = false;
-    };
-  }, [loadProtectedContent]);
+    if (!isUnlocked) return;
+    const urls = [
+      SABA_EXPERIENCE_CONTENT.portraitUrl,
+      SABA_EXPERIENCE_CONTENT.backdropUrl,
+      ...SABA_EXPERIENCE_CONTENT.albumFrames.map((f) => f.src),
+    ];
+    urls.forEach((src) => {
+      const img = new window.Image();
+      img.src = src;
+    });
+  }, [isUnlocked]);
 
   // Lock vertical scroll during locked entrance, welcome popup, or closed curtain
   useEffect(() => {
-    if (!isAuthenticated || stage === 'curtain' || stage === 'welcome') {
+    if (!isUnlocked || stage === 'curtain' || stage === 'welcome') {
       document.body.style.overflow = 'hidden';
     } else {
       document.body.style.overflow = '';
@@ -104,21 +74,13 @@ export default function App() {
     return () => {
       document.body.style.overflow = '';
     };
-  }, [isAuthenticated, stage]);
+  }, [isUnlocked, stage]);
 
-  const handleUnlocked = async () => {
-    const loaded = await loadProtectedContent();
-    if (loaded) {
-      setStage('welcome');
-      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
-    }
-  };
-
-  const handleSessionExpired = () => {
-    setIsLetterOpen(false);
-    setIsAuthenticated(false);
-    setPrivateContent(null);
+  const handleUnlocked = () => {
+    persistUnlockState();
+    setIsUnlocked(true);
     setStage('welcome');
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   };
 
   const handleDiscoverSurprise = () => {
@@ -172,7 +134,7 @@ export default function App() {
     }
   };
 
-  const particleMode: ParticleMode = !isAuthenticated
+  const particleMode: ParticleMode = !isUnlocked
     ? 'welcome'
     : stage === 'welcome'
       ? 'welcome'
@@ -193,7 +155,7 @@ export default function App() {
       <TouchFlowerSparks />
 
       {/* Minimal Floating Audio Mute/Unmute Control (Shown once unlocked) */}
-      {isAuthenticated && (
+      {isUnlocked && (
         <button
           type="button"
           onClick={handleToggleAudio}
@@ -223,72 +185,59 @@ export default function App() {
 
       {/* Main Experience Stages */}
       <main className="relative z-10">
-        {isAuthChecking ? (
-          <div
-            aria-label="Preparing private entrance"
-            className="flex min-h-[100dvh] w-full items-center justify-center bg-[#181216]"
-          >
-            <div className="h-9 w-9 animate-spin rounded-full border-2 border-[#D4AF87]/25 border-t-[#D4AF87]" />
-          </div>
-        ) : (
-          <AnimatePresence mode="wait">
-            {!isAuthenticated || !privateContent ? (
-              <PasswordEntrance
-                key="password-gate"
-                onUnlocked={handleUnlocked}
-              />
-            ) : stage === 'welcome' ? (
-              <WelcomeScene
-                key={`welcome-${replayCount}`}
-                portraitUrl={privateContent.portraitUrl}
-                backdropUrl={privateContent.backdropUrl}
-                onDiscover={handleDiscoverSurprise}
-              />
-            ) : stage === 'curtain' || stage === 'revealed' ? (
-              <div key={`stage-reveal-${replayCount}`} className="relative w-full">
-                {/* Scene Three sits live behind the parting curtains so the velvet literally unveils Saba's album */}
-                <GrandRevealScene
-                  albumFrames={privateContent.albumFrames}
-                  isRevealed={isCurtainOpening || stage === 'revealed'}
-                  onOpenLetter={() => setIsLetterOpen(true)}
-                  onReplaySurprise={handleReplaySurprise}
-                  onScrollToQuestionnaire={handleScrollToQuestionnaire}
-                />
-
-                {/* Section 10 — Interactive Friendship Questionnaire & Personal Feedback */}
-                {stage === 'revealed' && (
-                  <FriendshipQuestionnaire
-                    onSubmittedSuccess={() => {
-                      setStage('thankyou');
-                      window.scrollTo({ top: 0, behavior: 'smooth' });
-                    }}
-                    onSessionExpired={handleSessionExpired}
-                  />
-                )}
-
-                {/* Scene Two — Full-Screen Interactive Burgundy Velvet Theatre Curtains */}
-                {stage === 'curtain' && (
-                  <TheatreCurtainOverlay
-                    onRevealStart={handleRevealStart}
-                    onRevealComplete={handleRevealComplete}
-                  />
-                )}
-              </div>
-            ) : (
-              <ThankYouCelebration
-                key="thankyou"
-                onReliveMemories={handleReliveMemories}
+        <AnimatePresence mode="wait">
+          {!isUnlocked ? (
+            <PasswordEntrance key="password-gate" onUnlocked={handleUnlocked} />
+          ) : stage === 'welcome' ? (
+            <WelcomeScene
+              key={`welcome-${replayCount}`}
+              portraitUrl={SABA_EXPERIENCE_CONTENT.portraitUrl}
+              backdropUrl={SABA_EXPERIENCE_CONTENT.backdropUrl}
+              onDiscover={handleDiscoverSurprise}
+            />
+          ) : stage === 'curtain' || stage === 'revealed' ? (
+            <div key={`stage-reveal-${replayCount}`} className="relative w-full">
+              {/* Scene Three sits live behind the parting curtains so the velvet literally unveils Saba's album */}
+              <GrandRevealScene
+                albumFrames={SABA_EXPERIENCE_CONTENT.albumFrames}
+                isRevealed={isCurtainOpening || stage === 'revealed'}
+                onOpenLetter={() => setIsLetterOpen(true)}
                 onReplaySurprise={handleReplaySurprise}
+                onScrollToQuestionnaire={handleScrollToQuestionnaire}
               />
-            )}
-          </AnimatePresence>
-        )}
+
+              {/* Section 10 — Interactive Friendship Questionnaire & Personal Feedback */}
+              {stage === 'revealed' && (
+                <FriendshipQuestionnaire
+                  onSubmittedSuccess={() => {
+                    setStage('thankyou');
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                />
+              )}
+
+              {/* Scene Two — Full-Screen Interactive Burgundy Velvet Theatre Curtains */}
+              {stage === 'curtain' && (
+                <TheatreCurtainOverlay
+                  onRevealStart={handleRevealStart}
+                  onRevealComplete={handleRevealComplete}
+                />
+              )}
+            </div>
+          ) : (
+            <ThankYouCelebration
+              key="thankyou"
+              onReliveMemories={handleReliveMemories}
+              onReplaySurprise={handleReplaySurprise}
+            />
+          )}
+        </AnimatePresence>
       </main>
 
-      {/* Scene Three Animated Wax-Sealed Envelope & Friendship Letter Modal (Only mounted when authenticated) */}
-      {isAuthenticated && privateContent && (
+      {/* Scene Three Animated Wax-Sealed Envelope & Friendship Letter Modal (Only mounted when unlocked) */}
+      {isUnlocked && (
         <LetterModal
-          letter={privateContent.letter}
+          letter={SABA_EXPERIENCE_CONTENT.letter}
           isOpen={isLetterOpen}
           onClose={() => setIsLetterOpen(false)}
           onContinueToQuestionnaire={handleScrollToQuestionnaire}
