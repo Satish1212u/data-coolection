@@ -21,11 +21,59 @@ export function GrandRevealScene({
 }: GrandRevealSceneProps) {
   const imageWrapRef = useRef<HTMLDivElement | null>(null);
   const captionRef = useRef<HTMLDivElement | null>(null);
+  const sheenRef = useRef<HTMLDivElement | null>(null);
   const [activeFrameIndex, setActiveFrameIndex] = useState(0);
+  const [isFrameGlowing, setIsFrameGlowing] = useState(false);
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
   const [failedSrcs, setFailedSrcs] = useState<Record<string, boolean>>({});
 
   const activeFrame = albumFrames[activeFrameIndex] ?? albumFrames[0];
+
+  const triggerGoldenSheen = () => {
+    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReducedMotion || !sheenRef.current) return;
+    gsap.killTweensOf(sheenRef.current);
+    gsap.fromTo(
+      sheenRef.current,
+      { xPercent: -120, opacity: 0.75 },
+      { xPercent: 140, opacity: 0, duration: 1.15, ease: 'power2.out' }
+    );
+  };
+
+  const handleFrameClick = () => {
+    const nextGlowing = !isFrameGlowing;
+    setIsFrameGlowing(nextGlowing);
+
+    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (nextGlowing) {
+      triggerGoldenSheen();
+    }
+
+    if (!prefersReducedMotion && imageWrapRef.current) {
+      gsap.killTweensOf(imageWrapRef.current);
+      gsap.to(imageWrapRef.current, {
+        scale: nextGlowing ? 1.028 : 1,
+        duration: 0.55,
+        ease: 'power3.out',
+      });
+    }
+  };
+
+  const handleSelectFrame = (index: number) => {
+    setActiveFrameIndex(index);
+    setIsFrameGlowing(true);
+    triggerGoldenSheen();
+
+    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!prefersReducedMotion && imageWrapRef.current) {
+      gsap.killTweensOf(imageWrapRef.current);
+      gsap.fromTo(
+        imageWrapRef.current,
+        { scale: 1.01 },
+        { scale: 1.028, duration: 0.55, ease: 'power3.out' }
+      );
+    }
+  };
 
   useEffect(() => {
     if (!isRevealed) return;
@@ -67,10 +115,11 @@ export function GrandRevealScene({
       {/* Subtle warm theatre stage ambient glow behind the 16:9 album */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute left-1/2 top-1/3 h-[520px] w-[90vw] max-w-[1040px] -translate-x-1/2 -translate-y-1/2 rounded-full blur-3xl"
+        className="pointer-events-none absolute left-1/2 top-1/3 h-[520px] w-[90vw] max-w-[1040px] -translate-x-1/2 -translate-y-1/2 rounded-full blur-3xl transition-opacity duration-700"
         style={{
+          opacity: isFrameGlowing ? 1 : 0.72,
           background:
-            'radial-gradient(ellipse at center, rgba(212, 175, 135, 0.14) 0%, rgba(100, 30, 44, 0.18) 46%, transparent 74%)',
+            'radial-gradient(ellipse at center, rgba(212, 175, 135, 0.2) 0%, rgba(100, 30, 44, 0.2) 46%, transparent 74%)',
         }}
       />
 
@@ -78,49 +127,110 @@ export function GrandRevealScene({
       <div className="relative z-20 mx-auto w-full max-w-[1160px]">
         <div
           ref={imageWrapRef}
-          className="group relative overflow-hidden rounded-[20px] border border-[#D4AF87]/35 bg-[#120C10] shadow-[0_32px_95px_-20px_rgba(0,0,0,0.92),0_0_60px_-18px_rgba(212,175,135,0.22)] sm:rounded-[26px]"
+          role="button"
+          tabIndex={0}
+          aria-pressed={isFrameGlowing}
+          aria-label={
+            isFrameGlowing
+              ? `${activeFrame.label} illuminated. Click to relax frame glow.`
+              : `Click to gently zoom and illuminate ${activeFrame.label}`
+          }
+          onClick={handleFrameClick}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              handleFrameClick();
+            }
+          }}
+          className="group relative cursor-pointer rounded-[20px] will-change-transform focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#D4AF87] sm:rounded-[26px]"
         >
-          {/* Preserves exact 16:9 ratio on both mobile and desktop with zero aggressive cropping */}
-          <div className="relative aspect-video w-full overflow-hidden bg-[#181216]">
-            <AnimatePresence mode="wait">
-              {!failedSrcs[activeFrame.src] ? (
-                <motion.img
-                  key={activeFrame.src}
-                  src={activeFrame.src}
-                  alt={activeFrame.alt}
-                  referrerPolicy="no-referrer"
-                  loading="eager"
-                  decoding="async"
-                  onError={() =>
-                    setFailedSrcs((prev) => ({ ...prev, [activeFrame.src]: true }))
-                  }
-                  initial={{ opacity: 0, scale: 1.015 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ duration: 0.75, ease: [0.22, 1, 0.36, 1] }}
-                  className="h-full w-full object-contain"
-                />
-              ) : (
-                <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-[#641E2C]/60 to-[#181216] p-8 text-center">
-                  <span className="font-handwritten text-5xl text-[#D4AF87]">
-                    My Moments ♡
-                  </span>
-                  <span className="font-body mt-2 text-xs text-[#FFF4E6]/70">
-                    Saba&rsquo;s Photo Album
-                  </span>
-                </div>
-              )}
-            </AnimatePresence>
+          {/* Ambient champagne-gold outer glow bloom (compositor opacity transition) */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -inset-[3px] -z-10 rounded-[23px] blur-xl transition-opacity duration-500 sm:rounded-[29px]"
+            style={{
+              opacity: isFrameGlowing ? 0.92 : 0.24,
+              background:
+                'radial-gradient(ellipse at center, rgba(235, 210, 180, 0.52) 0%, rgba(212, 175, 135, 0.34) 48%, rgba(232, 180, 184, 0.16) 76%, transparent 100%)',
+            }}
+          />
 
-            {/* Quiet full-screen expand button in top-right corner (never covers faces) */}
-            <button
-              type="button"
-              onClick={() => setIsLightboxOpen(true)}
-              aria-label="View album image in full screen"
-              className="absolute right-3 top-3 z-20 flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-[#D4AF87]/40 bg-[#181216]/70 text-[#FFF4E6] opacity-85 backdrop-blur-md transition-all duration-200 hover:scale-105 hover:border-[#D4AF87] hover:bg-[#641E2C]/85 hover:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF87] sm:right-4 sm:top-4"
-            >
-              <Maximize2 className="h-4 w-4" aria-hidden="true" />
-            </button>
+          <div
+            className={`relative overflow-hidden rounded-[20px] border bg-[#120C10] transition-[border-color,box-shadow] duration-500 sm:rounded-[26px] ${
+              isFrameGlowing
+                ? 'border-[#EBD2B4]/85 shadow-[0_36px_110px_-18px_rgba(0,0,0,0.95),0_0_72px_-10px_rgba(212,175,135,0.48)]'
+                : 'border-[#D4AF87]/35 shadow-[0_32px_95px_-20px_rgba(0,0,0,0.92),0_0_60px_-18px_rgba(212,175,135,0.22)] hover:border-[#D4AF87]/60'
+            }`}
+          >
+            {/* Preserves exact 16:9 ratio on both mobile and desktop with zero aggressive cropping */}
+            <div className="relative aspect-video w-full overflow-hidden bg-[#181216]">
+              <AnimatePresence mode="wait">
+                {!failedSrcs[activeFrame.src] ? (
+                  <motion.img
+                    key={activeFrame.src}
+                    src={activeFrame.src}
+                    alt={activeFrame.alt}
+                    referrerPolicy="no-referrer"
+                    loading="eager"
+                    decoding="async"
+                    onError={() =>
+                      setFailedSrcs((prev) => ({ ...prev, [activeFrame.src]: true }))
+                    }
+                    initial={{ opacity: 0, scale: 1.015 }}
+                    animate={{
+                      opacity: 1,
+                      scale: isFrameGlowing ? 1.022 : 1,
+                    }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
+                    className="h-full w-full object-contain will-change-transform"
+                  />
+                ) : (
+                  <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-[#641E2C]/60 to-[#181216] p-8 text-center">
+                    <span className="font-handwritten text-5xl text-[#D4AF87]">
+                      My Moments ♡
+                    </span>
+                    <span className="font-body mt-2 text-xs text-[#FFF4E6]/70">
+                      Saba&rsquo;s Photo Album
+                    </span>
+                  </div>
+                )}
+              </AnimatePresence>
+
+              {/* Subtle warm inner golden vignette rim when illuminated */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 transition-opacity duration-500"
+                style={{
+                  opacity: isFrameGlowing ? 1 : 0,
+                  boxShadow: 'inset 0 0 42px rgba(235, 210, 180, 0.24)',
+                }}
+              />
+
+              {/* Fleeting warm champagne light sheen sweep on click */}
+              <div
+                ref={sheenRef}
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-0 -left-1/3 w-1/2 -skew-x-12 opacity-0"
+                style={{
+                  background:
+                    'linear-gradient(90deg, transparent 0%, rgba(255, 244, 230, 0.16) 50%, transparent 100%)',
+                }}
+              />
+
+              {/* Quiet full-screen expand button in top-right corner (never covers faces) */}
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setIsLightboxOpen(true);
+                }}
+                aria-label="View album image in full screen"
+                className="absolute right-3 top-3 z-20 flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-[#D4AF87]/40 bg-[#181216]/70 text-[#FFF4E6] opacity-85 backdrop-blur-md transition-all duration-200 hover:scale-105 hover:border-[#D4AF87] hover:bg-[#641E2C]/85 hover:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D4AF87] sm:right-4 sm:top-4"
+              >
+                <Maximize2 className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
           </div>
         </div>
 
@@ -130,7 +240,7 @@ export function GrandRevealScene({
             <button
               key={frame.id}
               type="button"
-              onClick={() => setActiveFrameIndex(index)}
+              onClick={() => handleSelectFrame(index)}
               className={`cursor-pointer border-b pb-1 transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#D4AF87] whitespace-nowrap shrink-0 ${
                 activeFrameIndex === index
                   ? 'border-[#D4AF87] text-[#FFF4E6]'

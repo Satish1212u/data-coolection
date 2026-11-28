@@ -15,10 +15,37 @@ const DIST_DIR = path.resolve(__dirname, 'dist');
 
 const SESSION_COOKIE_NAME = 'saba_session';
 const SESSION_TTL_SECONDS = 60 * 60 * 8; // 8 hours
-const SESSION_SECRET =
-  process.env.SESSION_SECRET && process.env.SESSION_SECRET.trim().length >= 16
-    ? process.env.SESSION_SECRET.trim()
-    : crypto.randomBytes(32).toString('hex');
+function getConfiguredSitePassword(): string | null {
+  let value = process.env.SITE_PASSWORD;
+  if (typeof value !== 'string') return null;
+  value = value.trim();
+  // Strip accidental matching surrounding quotes if pasted from .env syntax
+  if (
+    value.length >= 2 &&
+    ((value.startsWith('"') && value.endsWith('"')) ||
+      (value.startsWith("'") && value.endsWith("'")))
+  ) {
+    value = value.slice(1, -1).trim();
+  }
+  return value.length > 0 ? value : null;
+}
+
+const FALLBACK_SESSION_SECRET = crypto.randomBytes(32).toString('hex');
+
+function getSessionSecret(): string {
+  const explicitSecret = process.env.SESSION_SECRET?.trim();
+  if (explicitSecret && explicitSecret.length >= 16) {
+    return explicitSecret;
+  }
+  const sitePassword = getConfiguredSitePassword();
+  if (sitePassword) {
+    return crypto
+      .createHmac('sha256', 'saba-session-signing-key-v1')
+      .update(sitePassword, 'utf8')
+      .digest('hex');
+  }
+  return FALLBACK_SESSION_SECRET;
+}
 
 // Allowed private image assets served strictly to authenticated sessions
 const ALLOWED_MEDIA_FILES = new Set([
@@ -34,44 +61,24 @@ const VALID_FRIENDSHIP_OPTIONS = new Set([
   "I'm not sure yet.",
 ]);
 
-// One-time owner-claimed hashed password fallback (only active if SITE_PASSWORD env var is unset)
-interface HashedPasswordRecord {
-  salt: Buffer;
-  hash: Buffer;
-}
-let claimedPasswordRecord: HashedPasswordRecord | null = null;
-
-function getConfiguredSitePassword(): string | null {
-  const value = process.env.SITE_PASSWORD;
-  if (typeof value === 'string' && value.length > 0) {
-    return value;
-  }
-  return null;
-}
-
-function isPasswordConfigured(): boolean {
-  return getConfiguredSitePassword() !== null || claimedPasswordRecord !== null;
-}
-
 function verifyPasswordConstantTime(candidate: string): boolean {
-  if (typeof candidate !== 'string' || candidate.length === 0 || candidate.length > 256) {
+  if (typeof candidate !== 'string') {
+    return false;
+  }
+  const normalizedCandidate = candidate.trim();
+  if (normalizedCandidate.length === 0 || normalizedCandidate.length > 256) {
     return false;
   }
 
-  // Configured server-side environment variable always takes precedence
   const envPassword = getConfiguredSitePassword();
-  if (envPassword !== null) {
-    const candidateDigest = crypto.createHash('sha256').update(candidate, 'utf8').digest();
-    const expectedDigest = crypto.createHash('sha256').update(envPassword, 'utf8').digest();
-    return crypto.timingSafeEqual(candidateDigest, expectedDigest);
+  if (envPassword === null) {
+    return false;
   }
 
-  if (claimedPasswordRecord !== null) {
-    const derived = crypto.scryptSync(candidate, claimedPasswordRecord.salt, 64);
-    return crypto.timingSafeEqual(derived, claimedPasswordRecord.hash);
-  }
-
-  return false;
+  // Case-sensitive constant-time comparison
+  const candidateDigest = crypto.createHash('sha256').update(normalizedCandidate, 'utf8').digest();
+  const expectedDigest = crypto.createHash('sha256').update(envPassword, 'utf8').digest();
+  return crypto.timingSafeEqual(candidateDigest, expectedDigest);
 }
 
 // --- Signed HttpOnly Session Tokens ---
@@ -92,7 +99,7 @@ function createSignedSessionToken(): string {
   };
   const payloadEncoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
   const signature = crypto
-    .createHmac('sha256', SESSION_SECRET)
+    .createHmac('sha256', getSessionSecret())
     .update(payloadEncoded)
     .digest('base64url');
   return `${payloadEncoded}.${signature}`;
@@ -123,7 +130,7 @@ function verifySessionToken(token: string | undefined): boolean {
   if (!payloadEncoded || !providedSig) return false;
 
   const expectedSig = crypto
-    .createHmac('sha256', SESSION_SECRET)
+    .createHmac('sha256', getSessionSecret())
     .update(payloadEncoded)
     .digest('base64url');
 
@@ -149,57 +156,84 @@ function isRequestAuthenticated(req: Request): boolean {
   return verifySessionToken(cookies[SESSION_COOKIE_NAME]);
 }
 
-function setSessionCookie(res: Response, token: string): void {
-  const cookieAttrs = [
-    `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}`,
-    'Path=/',
-    'HttpOnly',
-    'Secure',
-    'SameSite=None',
-    'Partitioned',
-    `Max-Age=${SESSION_TTL_SECONDS}`,
-  ].join('; ');
-  res.setHeader('Set-Cookie', cookieAttrs);
+function isHttpsRequest(req: Request): boolean {
+  const forwardedProto = req.headers['x-forwarded-proto'];
+  if (typeof forwardedProto === 'string') {
+    return forwardedProto.split(',')[0].trim() === 'https';
+  }
+  return req.secure;
 }
 
-function clearSessionCookie(res: Response): void {
-  const cookieAttrs = [
-    `${SESSION_COOKIE_NAME}=`,
-    'Path=/',
-    'HttpOnly',
-    'Secure',
-    'SameSite=None',
-    'Partitioned',
-    'Max-Age=0',
-  ].join('; ');
-  res.setHeader('Set-Cookie', cookieAttrs);
+function setSessionCookie(req: Request, res: Response, token: string): void {
+  const https = isHttpsRequest(req);
+  const cookieAttrs = https
+    ? [
+        `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}`,
+        'Path=/',
+        'HttpOnly',
+        'Secure',
+        'SameSite=None',
+        'Partitioned',
+        `Max-Age=${SESSION_TTL_SECONDS}`,
+      ]
+    : [
+        `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}`,
+        'Path=/',
+        'HttpOnly',
+        'SameSite=Lax',
+        `Max-Age=${SESSION_TTL_SECONDS}`,
+      ];
+  res.setHeader('Set-Cookie', cookieAttrs.join('; '));
+}
+
+function clearSessionCookie(req: Request, res: Response): void {
+  const https = isHttpsRequest(req);
+  const cookieAttrs = https
+    ? [
+        `${SESSION_COOKIE_NAME}=`,
+        'Path=/',
+        'HttpOnly',
+        'Secure',
+        'SameSite=None',
+        'Partitioned',
+        'Max-Age=0',
+      ]
+    : [
+        `${SESSION_COOKIE_NAME}=`,
+        'Path=/',
+        'HttpOnly',
+        'SameSite=Lax',
+        'Max-Age=0',
+      ];
+  res.setHeader('Set-Cookie', cookieAttrs.join('; '));
 }
 
 // --- Same-Origin / CSRF Verification on Mutating Routes ---
 function verifySameOriginOrHeader(req: Request, res: Response, next: NextFunction): void {
+  const xRequestedWith = req.headers['x-requested-with'];
+  if (xRequestedWith === 'XMLHttpRequest') {
+    next();
+    return;
+  }
+
   const originHeader = req.headers.origin;
   const hostHeader = (req.headers['x-forwarded-host'] as string | undefined) || req.headers.host;
-  const xRequestedWith = req.headers['x-requested-with'];
 
   if (originHeader && hostHeader) {
     try {
       const originHost = new URL(originHeader).host;
       const expectedHost = hostHeader.split(',')[0].trim();
-      if (originHost !== expectedHost) {
-        res.status(403).json({ error: 'Cross-origin request rejected.' });
+      const appUrlHost = process.env.APP_URL ? new URL(process.env.APP_URL).host : null;
+      if (originHost === expectedHost || (appUrlHost && originHost === appUrlHost)) {
+        next();
         return;
       }
-      next();
+      res.status(403).json({ error: 'Cross-origin request rejected.' });
       return;
     } catch {
       res.status(403).json({ error: 'Invalid request origin.' });
       return;
     }
-  }
-
-  if (xRequestedWith === 'XMLHttpRequest') {
-    next();
-    return;
   }
 
   res.status(403).json({ error: 'Missing required request verification header.' });
@@ -355,47 +389,16 @@ async function startServer(): Promise<void> {
     res.setHeader('Cache-Control', 'private, no-store');
     res.json({
       authenticated: isRequestAuthenticated(req),
-      passwordConfigured: isPasswordConfigured(),
-      envPasswordConfigured: getConfiguredSitePassword() !== null,
     });
   });
 
-  // 2. First-run one-time owner password claim (only enabled when SITE_PASSWORD env var is unset and unclaimed)
-  app.post('/api/auth/setup', verifySameOriginOrHeader, (req, res) => {
-    res.setHeader('Cache-Control', 'private, no-store');
-
-    if (getConfiguredSitePassword() !== null || claimedPasswordRecord !== null) {
-      res.status(403).json({
-        error: 'Entrance password is already configured on the server.',
-      });
-      return;
-    }
-
-    const rawPassword = req.body?.password;
-    if (typeof rawPassword !== 'string' || rawPassword.length < 4 || rawPassword.length > 128) {
-      res.status(400).json({
-        error: 'Please enter a password between 4 and 128 characters.',
-      });
-      return;
-    }
-
-    const salt = crypto.randomBytes(16);
-    const hash = crypto.scryptSync(rawPassword, salt, 64);
-    claimedPasswordRecord = { salt, hash };
-
-    res.status(200).json({
-      configured: true,
-    });
-  });
-
-  // 3. Case-sensitive server-side password unlock with rate limiting & HttpOnly session cookie
+  // 2. Case-sensitive server-side password unlock with rate limiting & HttpOnly session cookie
   app.post('/api/auth/unlock', verifySameOriginOrHeader, (req, res) => {
     res.setHeader('Cache-Control', 'private, no-store');
 
-    if (!isPasswordConfigured()) {
+    if (getConfiguredSitePassword() === null) {
       res.status(503).json({
-        error: 'Entrance password has not been configured on the server yet.',
-        passwordConfigured: false,
+        error: 'This little surprise is being prepared right now. Please check back in a moment. ♡',
       });
       return;
     }
@@ -439,7 +442,7 @@ async function startServer(): Promise<void> {
 
     clearFailedAttempts(clientIp);
     const sessionToken = createSignedSessionToken();
-    setSessionCookie(res, sessionToken);
+    setSessionCookie(req, res, sessionToken);
 
     res.status(200).json({
       authenticated: true,
@@ -447,8 +450,8 @@ async function startServer(): Promise<void> {
   });
 
   // 4. Logout / clear session cookie
-  app.post('/api/auth/logout', verifySameOriginOrHeader, (_req, res) => {
-    clearSessionCookie(res);
+  app.post('/api/auth/logout', verifySameOriginOrHeader, (req, res) => {
+    clearSessionCookie(req, res);
     res.status(200).json({ authenticated: false });
   });
 

@@ -18,7 +18,6 @@ type ExperienceStage = 'welcome' | 'curtain' | 'revealed' | 'thankyou';
 export default function App() {
   const [isAuthChecking, setIsAuthChecking] = useState(true);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [passwordConfigured, setPasswordConfigured] = useState(true);
   const [privateContent, setPrivateContent] = useState<PrivateExperienceContent | null>(null);
 
   const [stage, setStage] = useState<ExperienceStage>('welcome');
@@ -72,11 +71,9 @@ export default function App() {
         });
         const data = (await response.json().catch(() => ({}))) as {
           authenticated?: boolean;
-          passwordConfigured?: boolean;
         };
 
         if (!active) return;
-        setPasswordConfigured(Boolean(data.passwordConfigured));
 
         if (data.authenticated) {
           await loadProtectedContent();
@@ -238,8 +235,6 @@ export default function App() {
             {!isAuthenticated || !privateContent ? (
               <PasswordEntrance
                 key="password-gate"
-                passwordConfigured={passwordConfigured}
-                onPasswordConfigured={() => setPasswordConfigured(true)}
                 onUnlocked={handleUnlocked}
               />
             ) : stage === 'welcome' ? (
